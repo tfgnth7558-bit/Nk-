@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>마지막 열차는 도착하지 않았다 (V2)</title>
+    
+    <style>
+        /* 기본 설정 */
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Malgun Gothic', 'Dotum', sans-serif;
+            background-color: #1a1a2e; 
+            color: #e0e0e0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        /* 게임 컨테이너 */
+        #game-container {
+            width: 95%;
+            max-width: 450px; 
+            background-color: #2b2c45; 
+            box-shadow: 0 0 15px rgba(0, 0, 0, 0.5);
+            padding: 10px;
+            box-sizing: border-box;
+            border: 4px solid #7c7cd0;
+            border-radius: 2px;
+        }
+        
+        /* HUD (상단 상태바) */
+        .status-board {
+            display: flex;
+            justify-content: space-between;
+            background-color: #4a4e69;
+            padding: 8px 12px;
+            margin-bottom: 10px;
+            border: 2px solid #5f648d;
+            font-size: 1em;
+            position: relative; /* 애니메이션을 위한 기준점 */
+        }
+        .status-item {
+            display: flex;
+            align-items: center;
+            position: relative;
+        }
+        .status-item span {
+            margin-left: 5px;
+            font-weight: bold;
+            color: #ffe082;
+        }
+        
+        /* ------------------- 돈 변화 애니메이션 ------------------- */
+        .money-change-anim {
+            position: absolute;
+            top: 50%;
+            right: 0;
+            transform: translate(100%, -50%);
+            font-weight: bold;
+            font-size: 1.2em;
+            animation: fadeOutUp 1s forwards;
+            pointer-events: none; /* 클릭 방지 */
+            z-index: 10;
+        }
+        .money-gain { color: #00ff00; } /* 획득 시 초록색 */
+        .money-loss { color: #ff3333; } /* 손실 시 빨간색 */
+
+        @keyframes fadeOutUp {
+            0% { opacity: 1; transform: translate(100%, -50%); }
+            100% { opacity: 0; transform: translate(100%, -150%); }
+        }
+        /* -------------------------------------------------------- */
+
+        /* 스토리 및 캐릭터 영역 */
+        .story-section {
+            display: flex;
+            margin-bottom: 20px;
+            min-height: 200px;
+        }
+
+        /* ------------------- 캐릭터 초상화 영역 ------------------- */
+        #character-display {
+            width: 120px;
+            min-width: 120px;
+            height: 160px;
+            background-color: #3b3c59;
+            border: 2px solid #5f648d;
+            border-radius: 2px;
+            margin-right: 10px;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            padding-bottom: 5px;
+        }
+        
+        /* 캐릭터 이름 및 감정 표시 */
+        #character-name {
+            position: absolute;
+            top: 0;
+            left: 0;
+            background-color: #5f648d;
+            padding: 2px 5px;
+            font-size: 0.8em;
+            color: #fff;
+            border-bottom-right-radius: 5px;
+        }
+        
+        /* 캐릭터 픽셀 아트 (CSS 기반) */
+        .pixel-char {
+            /* 기본 픽셀 캐릭터 스타일 (단순한 실루엣) */
+            width: 80px;
+            height: 100px;
+            background-color: #e0e0e0; /* 기본 색상 */
+            border-top: 5px solid #ffcc00; /* 금발 (주인공 기본) */
+            border-bottom: 20px solid #555; /* 옷 */
+            border-radius: 50%; /* 머리 부분 */
+            border-top-left-radius: 50px 10px;
+            border-top-right-radius: 50px 10px;
+            position: relative;
+            transition: all 0.5s;
+        }
+        /* 표정 아이콘 */
+        .emotion-icon {
+            font-size: 1.5em;
+            position: absolute;
+            top: 10px;
+            right: 5px;
+        }
+
+        /* 주인공 (금발, 여자) 스타일 */
+        .char-P { background-color: #f7d794; border-top: 5px solid #ffeb3b; } 
+
+        /* 캐릭터 A (경찰, 코트, 어두운 톤) 스타일 */
+        .char-A { background-color: #c9a785; border-top: 5px solid #4a148c; border-bottom: 20px solid #333; } 
+
+        /* 캐릭터 B (예술가, 밝은 톤) 스타일 */
+        .char-B { background-color: #e6e6e6; border-top: 5px solid #4CAF50; border-bottom: 20px solid #FF9800; } 
+
+        /* 캐릭터 C (지식인, 냉철) 스타일 */
+        .char-C { background-color: #8d6e63; border-top: 5px solid #607d8b; border-bottom: 20px solid #000; }
+        
+        /* -------------------------------------------------------- */
+
+        /* 스토리 텍스트 영역 */
+        #story-text-area {
+            flex-grow: 1;
+            padding: 10px;
+            background-color: #3b3c59;
+            border: 2px solid #5f648d;
+            line-height: 1.7;
+        }
+
+        /* 선택지 리스트 및 버튼 스타일 (기존 유지) */
+        .choice-list { list-style: none; padding: 0; margin: 0; }
+        .choice-list li { margin-bottom: 8px; }
+        .choice-list button {
+            width: 100%;
+            padding: 10px 15px;
+            background-color: #6a0572;
+            color: white;
+            border: 3px solid #33003a;
+            border-radius: 0;
+            cursor: pointer;
+            font-size: 0.95em;
+            text-align: left;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+        .choice-list button:hover:not(:disabled) { background-color: #8c069b; }
+        .choice-list button:active:not(:disabled) { transform: translateY(1px); }
+        .choice-list button:disabled { background-color: #555; border-color: #444; color: #bbb; cursor: not-allowed; }
+
+        /* 엔딩 화면 스타일 */
+        #ending-screen {
+            text-align: center;
+            padding: 50px 20px;
+            background-color: #2b2c45;
+            min-height: 400px;
+        }
+        #ending-screen h2 { color: #ffcc00; margin-bottom: 20px; border-bottom: 2px dashed #ffcc00; padding-bottom: 10px; }
+        #ending-screen p { line-height: 1.8; }
+        #ending-screen button {
+            margin-top: 40px;
+            padding: 10px 20px;
+            background-color: #00bcd4;
+            border: 3px solid #008ba3;
+            color: white;
+        }
+    </style>
+    </head>
+<body>
+    <div id="game-container">
+        
+        <header id="status-board" class="status-board">
+            </header>
+
+        <div class="story-section">
+            <div id="character-display">
+                <div id="character-name"></div>
+                <div id="character-portrait" class="pixel-char">
+                    <div id="emotion-icon" class="emotion-icon"></div>
+                </div>
+            </div>
+            
+            <div id="story-text-area">
+                <p id="story-text" class="story-text">게임 로딩 중...</p>
+            </div>
+        </div>
+
+        <nav class="choice-nav">
+            <ul id="choice-list" class="choice-list">
+                <li><button disabled>로딩 중...</button></li>
+            </ul>
+        </nav>
+        
+    </div>
+
+    <script>
+        
+        // =========================================================================
+        // [ 1. 게임 데이터 (data.js 역할) ]
+        // =========================================================================
+
+        /**
+         * 캐릭터 데이터 정의
+         * charId: 캐릭터 식별자 (P: 주인공, A/B/C: 남자 캐릭터)
+         * name: 화면에 표시될 이름
+         * emotion: 기본 감정 아이콘 (CSS 폰트 아이콘 사용)
+         */
+        const characterData = {
+            'P': { name: "주인공", class: "char-P", emotion: "🙂" },
+            'A': { name: "경찰 A (현)", class: "char-A", emotion: "😐" },
+            'B': { name: "예술가 B (몽)", class: "char-B", emotion: "🎨" },
+            'C': { name: "지식인 C (이)", class: "char-C", emotion: "🧐" },
+            'N': { name: "나레이션", class: "char-P", emotion: "✍️" } // 나레이션 시 주인공 초상화 사용
+        };
+
+        /**
+         * 스토리 및 선택지 데이터
+         * char: 해당 장면에서 등장하여 주로 말하는 캐릭터 ID
+         * text: 스토리 텍스트
+         * choices: 선택지 목록
+         */
+        const gameData = {
+            // === 시작 장면 ===
+            "START_SCENE": {
+                char: 'N',
+                text: "「마지막 열차는 도착하지 않았다.」 시계는 밤 11시 59분을 가리킨 채 멈춰있다. (밤 4/4 턴)",
+                choices: [
+                    { text: "역 밖, 안개 낀 거리로 나선다.", nextSceneId: "SCENE_TOWN_1", effect: { hp: -2, time: 1 } },
+                    { text: "역 내 유일한 공간, '작은 여관'으로 간다. (50💰 소모)", nextSceneId: "SCENE_INN_1", effect: { money: -50, time: 1 } },
+                    { text: "역에서 소소한 일거리를 찾아본다. (돈 획득 시도)", nextSceneId: "SCENE_WORK_1", effect: { time: 1 } }
+                ]
+            },
+            
+            // --- [ 돈 획득 시스템 추가 장면 ] ---
+            "SCENE_WORK_1": {
+                char: 'P',
+                text: "역무원실 근처 게시판에 '긴급 잡무' 공고가 붙어있다. '화물 정리 보조, 30💰 지급' 당신은 주저할 필요가 없었다.",
+                choices: [
+                    { text: "화물 정리를 시작한다. (성공 시 30💰 획득, 체력 소모)", nextSceneId: "SCENE_WORK_SUCCESS", effect: { money: 30, hp: -10 } },
+                    { text: "오늘은 피곤하니 다음 기회에.", nextSceneId: "START_SCENE" }
+                ]
+            },
+            "SCENE_WORK_SUCCESS": {
+                char: 'P',
+                text: "간단한 일이었지만 땀을 흘렸다. 역무원에게 30💰를 받았다. 💰획득!",
+                choices: [
+                    { text: "다시 거리로 나선다.", nextSceneId: "SCENE_TOWN_1" }
+                ]
+            },
+            
+            // === 마을 조사 장면 1 (캐릭터 A 만남) ===
+            "SCENE_TOWN_1": {
+                char: 'A',
+                text: "안개 속 거리, 낡은 가스등 아래 경찰인 듯한 남자(A)가 서 있다. A: '당신은 누구십니까?'",
+                choices: [
+                    { text: "솔직하게 상황을 설명하고 도움을 청한다. (로맨스 A↑)", nextSceneId: "SCENE_ENCOUNTER_A_1", effect: { trustA: 5, hp: -1 } },
+                    { text: "열차를 놓쳤다고만 간결히 답한다. (A 신뢰도 유지)", nextSceneId: "SCENE_TOWN_2", effect: { trustA: 0 } },
+                    { text: "밤이 깊었으니, 그냥 숙소로 돌아간다. (50💰 소모)", nextSceneId: "SCENE_INN_1", effect: { money: -50 } }
+                ]
+            },
+
+            // === 인물 A 대화 후 단서 획득 ===
+            "SCENE_ENCOUNTER_A_1": {
+                char: 'A',
+                text: "A는 경계를 풀고 쪽지를 건넨다. A: '무슨 일인지는 모르겠지만, 이건 가지고 계세요. 역무원이 흘린 것 같습니다.' [단서: 역무원의 쪽지] 획득.",
+                choices: [
+                    { text: "쪽지를 확인하고, 주변을 더 조사한다.", nextSceneId: "SCENE_TOWN_2", effect: { clue: "역무원의 쪽지", hp: -2 } },
+                    { text: "A에게 고맙다고 인사하고 숙소로 향한다. (50💰 소모)", nextSceneId: "SCENE_INN_1", effect: { money: -50 } }
+                ]
+            },
+
+            // === 마을 조사 장면 2 (캐릭터 B 만남) ===
+            "SCENE_TOWN_2": {
+                char: 'B',
+                text: "낡은 시계탑 아래, 낯선 청년(B)이 앉아 스케치북에 무언가를 그리고 있다. B: '안녕? 이 시간에 이런 곳에 있는 아가씨는 처음 보네.'",
+                choices: [
+                    { text: "무엇을 그리냐고 물어본다. (로맨스 B↑)", nextSceneId: "SCENE_ENCOUNTER_B_1", effect: { trustB: 5, hp: -1 } },
+                    { text: "밤중에 돌아다니는 이유를 묻는다. (추리)", nextSceneId: "SCENE_TOWN_3", effect: { time: 1 } }
+                ]
+            },
+            
+            // === 인물 B와 대화 후 단서 획득 ===
+            "SCENE_ENCOUNTER_B_1": {
+                char: 'B',
+                text: "그는 스케치북을 보여준다. 스케치북 속에는 낯선 꽃 그림과 함께 알 수 없는 기호가 적혀있다. B: '이 꽃은... 이 마을에만 피지.' [단서: 낯선 꽃의 스케치] 획득.",
+                choices: [
+                    { text: "기호에 대해 자세히 묻는다.", nextSceneId: "SCENE_TOWN_3", effect: { clue: "낯선 꽃의 스케치", trustB: 2 } }
+                ]
+            },
+
+            // === 여관 장면 (휴식 및 식사) ===
+            "SCENE_INN_1": {
+                char: 'N',
+                text: "작은 여관의 방은 아늑하다. 방 값을 지불했지만, 배가 고프다. (돈 부족 시, 식사 선택지 제한)",
+                choices: [
+                    { text: "여관 식당에서 식사한다. (30💰 소모, 체력 회복)", nextSceneId: "SCENE_INN_MEAL", effect: { money: -30, hp: 15 } },
+                    { text: "잠을 자고 아침을 맞이한다. (시간 진행, 체력 대폭 회복)", nextSceneId: "TIME_ADVANCE", effect: { hp: 30 } },
+                    { text: "다시 밤거리를 나선다.", nextSceneId: "SCENE_TOWN_1" }
+                ]
+            },
+
+            // === 식사 장면 (체력 회복 후 행동) ===
+            "SCENE_INN_MEAL": {
+                char: 'P',
+                text: "따뜻한 음식을 먹으니 체력이 회복되었다. 이제 이 마을의 비밀을 파헤칠 시간이다.",
+                choices: [
+                    { text: "가장 신뢰하는 인물을 찾아본다.", nextSceneId: "SCENE_CHECK_TRUST" },
+                    { text: "역 주변을 조사한다.", nextSceneId: "SCENE_TOWN_1", effect: { hp: -5, time: 1 } }
+                ]
+            },
+
+            // === 인물 C 만남 장면 ===
+            "SCENE_TOWN_3": {
+                char: 'C',
+                text: "시계탑 옆 낡은 서점 앞에서, 책을 들고 서 있는 냉철한 인상의 남자(C)를 만난다. C: '당신은 이곳 사람이 아니군요.'",
+                choices: [
+                    { text: "그가 들고 있는 책에 대해 묻는다. (로맨스 C↑)", nextSceneId: "SCENE_TOWN_4", effect: { trustC: 5 } },
+                    { text: "수상한 기호를 아는지 묻는다. (추리, 단서 획득)", nextSceneId: "SCENE_TOWN_4", effect: { trustC: -2, clue: "고대 문자 해독" } }
+                ]
+            },
+            
+            // === 인물 C 대화 후 행동 ===
+            "SCENE_TOWN_4": {
+                char: 'P',
+                text: "C와의 대화가 끝났다. 그의 지식은 이 마을의 비밀과 관련되어 있을지도 모른다.",
+                choices: [
+                    { text: "숙소로 돌아간다. (50💰 소모)", nextSceneId: "SCENE_INN_1", effect: { money: -50 } },
+                    { text: "엔딩을 시도한다.", nextSceneId: "SCENE_CHECK_TRUST" }
+                ]
+            },
+            
+            // === 엔딩 분기 직전 ===
+            "SCENE_CHECK_TRUST": {
+                char: 'N',
+                text: "당신은 모든 단서와 신뢰 관계를 돌아보았다. 이제 진실을 마주하고 이 마을을 떠날 때다.",
+                choices: [
+                    { text: "마지막 열차에 오른다. (엔딩 결정)", nextSceneId: "ENDING_CHECK" }
+                ]
+            },
+
+            // TIME_ADVANCE, ENDING_CHECK는 game.js에서 특수 로직을 호출하는 ID입니다.
+        };
+
+        // 엔딩 데이터
+        const endingData = {
+            "ENDING_A_TRUE": { title: "새로운 종착역", text: "모든 단서를 모아 진실을 밝히고, 인물 A와 함께 이 마을을 떠난다. 그는 당신의 가장 든든한 보호자가 된다." },
+            "ENDING_A_FALSE": { title: "영원한 밤의 맹세", text: "진실의 일부만을 안 채, A와의 강한 신뢰를 바탕으로 마을의 수수께끼를 덮기로 한다. 당신들은 마을에 남아 비밀을 공유한다." },
+            "ENDING_B_TRUE": { title: "꽃말의 완성", text: "모든 단서와 고대 문자의 의미를 해독하여 B의 예술적 비밀을 이해한다. 당신은 그의 뮤즈가 되어 함께 새로운 작품을 만든다." },
+            "ENDING_B_FALSE": { title: "영감의 그림자", text: "단서 없이 B와의 감성적 교감만 깊어진다. 그는 당신을 모델로 그림을 완성하지만, 당신은 진실을 알지 못한 채 그의 그림자에 머무른다." },
+            "ENDING_C_TRUE": { title: "이성적 결말", text: "냉철한 C와 함께 논리적으로 모든 단서를 조립하여 사건을 해결한다. 그는 당신을 지적인 동반자로 인정하고, 두 사람은 현실로 돌아와 사건 해결 전문가가 된다." },
+            "ENDING_C_FALSE": { title: "미해결의 안개", text: "C와의 관계는 깊어지지 않았지만, 그가 마지막 순간 당신에게 준 조언 덕분에 안전하게 마을을 벗어난다. 당신은 홀로 떠난다." }
+        };
+
+        
+        // =========================================================================
+        // [ 2. 게임 로직 (script.js 역할) ]
+        // =========================================================================
+
+        // --- 게임 상태 변수 초기화 ---
+        let gameState = {
+            day: 1, time: 3, timeText: ["아침", "낮", "저녁", "밤"],
+            hp: 50, money: 100, 
+            trustA: 0, trustB: 0, trustC: 0, 
+            clues: [], 
+            currentSceneId: "START_SCENE",
+        };
+
+        // --- HTML 요소 변수 선언 ---
+        let storyTextEl; let choiceListEl; let statusBoardEl; let gameContainerEl;
+        let charNameEl; let charPortraitEl; let emotionIconEl;
+
+        // --- UI 업데이트 ---
+        function updateStatusUI() {
+            if (!statusBoardEl) return; 
+
+            // HUD 업데이트
+            statusBoardEl.innerHTML = `
+                <div class="status-item">❤️ HP: <span>${Math.min(100, gameState.hp)}</span></div>
+                <div class="status-item">💰 Money: <span>${Math.max(0, gameState.money)}</span></div>
+                <div class="status-item">🔍 단서: <span>${gameState.clues.length}개</span></div>
+            `;
+        }
+        
+        /**
+         * 캐릭터 초상화를 업데이트하고, 이름과 감정을 표시합니다.
+         * @param {string} charId - 현재 말하는 캐릭터 ID
+         */
+        function updateCharacterUI(charId) {
+            if (!charPortraitEl || !charNameEl || !emotionIconEl) return;
+
+            const charInfo = characterData[charId] || characterData['N'];
+            
+            // 1. 초상화 클래스 변경 (CSS로 픽셀 아트 변경)
+            charPortraitEl.className = `pixel-char ${charInfo.class}`; 
+            
+            // 2. 이름 및 감정 표시
+            charNameEl.textContent = charInfo.name;
+            emotionIconEl.textContent = charInfo.emotion;
+            
+            // 나레이션일 경우 초상화 영역을 투명하게 처리
+            if (charId === 'N') {
+                 charPortraitEl.style.opacity = 0.5;
+            } else {
+                 charPortraitEl.style.opacity = 1;
+            }
+        }
+
+        function renderScene() {
+            if (!storyTextEl || !choiceListEl) return; 
+
+            const scene = gameData[gameState.currentSceneId];
+            if (!scene) {
+                storyTextEl.textContent = "⚠️ 게임 오류: 장면을 찾을 수 없습니다.";
+                choiceListEl.innerHTML = "";
+                return;
+            }
+
+            // 캐릭터 UI 업데이트
+            updateCharacterUI(scene.char);
+
+            // 스토리 텍스트 업데이트
+            storyTextEl.textContent = `[${gameState.day}일차, ${gameState.timeText[gameState.time]}] 
+            ${scene.text}`;
+            
+            choiceListEl.innerHTML = "";
+
+            // 선택지 버튼 생성
+            scene.choices.forEach((choice) => {
+                const button = document.createElement('button');
+                button.textContent = choice.text;
+                
+                // 돈 부족 시 비활성화 (선택지 제한)
+                if (choice.effect && choice.effect.money < 0 && gameState.money + choice.effect.money < 0) {
+                    button.disabled = true;
+                    button.textContent += " (돈 부족)";
+                }
+
+                button.onclick = () => handleChoice(choice); 
+                
+                const listItem = document.createElement('li');
+                listItem.appendChild(button);
+                choiceListEl.appendChild(listItem);
+            });
+
+            updateStatusUI();
+        }
+
+        // --- 선택지 처리 ---
+        function handleChoice(choice) {
+            let moneyChange = 0;
+
+            // 1. 상태 변화 적용 및 돈 변화 기록
+            if (choice.effect) {
+                const effect = choice.effect;
+                
+                // 돈 변화 기록
+                moneyChange = effect.money || 0;
+
+                // 상태 업데이트
+                gameState.hp = Math.min(100, gameState.hp + (effect.hp || 0));
+                gameState.money = Math.max(0, gameState.money + moneyChange); // 돈이 0 미만이 되지 않도록 방지
+
+                gameState.trustA += (effect.trustA || 0);
+                gameState.trustB += (effect.trustB || 0);
+                gameState.trustC += (effect.trustC || 0);
+
+                if (effect.clue && !gameState.clues.includes(effect.clue)) {
+                    gameState.clues.push(effect.clue);
+                }
+                
+                if (effect.time && effect.time > 0) {
+                    for (let i = 0; i < effect.time; i++) {
+                        handleTimeAdvance();
+                    }
+                }
+            }
+            
+            // 5. 돈 변화 애니메이션 표시
+            if (moneyChange !== 0) {
+                showMoneyChangeAnimation(moneyChange);
+            }
+
+            // 2. 다음 장면 결정
+            if (choice.nextSceneId === "TIME_ADVANCE") {
+                handleTimeAdvance();
+                gameState.currentSceneId = "START_SCENE"; 
+            } else if (choice.nextSceneId === "ENDING_CHECK") {
+                checkAndTriggerEnding(); 
+                return; 
+            } else {
+                gameState.currentSceneId = choice.nextSceneId;
+            }
+            
+            // 3. 다음 장면 렌더링
+            renderScene();
+        }
+
+        // --- 돈 변화 애니메이션 함수 ---
+        function showMoneyChangeAnimation(amount) {
+            const animEl = document.createElement('div');
+            animEl.textContent = `${amount > 0 ? '+' : ''}${amount} 💰`;
+            animEl.className = `money-change-anim ${amount > 0 ? 'money-gain' : 'money-loss'}`;
+            
+            // 돈 상태를 표시하는 HUD 항목에 애니메이션 요소를 추가합니다.
+            const moneyStatusItem = statusBoardEl.querySelector('.status-item:nth-child(2)'); // 두 번째 항목이 돈
+            if (moneyStatusItem) {
+                moneyStatusItem.appendChild(animEl);
+                
+                // 1초 후 요소 제거
+                setTimeout(() => {
+                    moneyStatusItem.removeChild(animEl);
+                }, 1000);
+            }
+        }
+
+        // --- 시간 시스템 로직 ---
+        function handleTimeAdvance() {
+            gameState.time++;
+
+            if (gameState.time > 3) { 
+                gameState.time = 0; 
+                gameState.day++; 
+                
+                if (gameState.day >= 5) {
+                    checkAndTriggerEnding(); // 5일차 아침에 강제 엔딩 체크
+                }
+            }
+        }
+
+        // --- 엔딩 결정 로직 ---
+        function checkAndTriggerEnding() {
+            if (!gameContainerEl) return;
+
+            // 1. 추리 요소 확인 (진실 단서 3개 중 2개 이상)
+            const hasClue1 = gameState.clues.includes("역무원의 쪽지");
+            const hasClue2 = gameState.clues.includes("낯선 꽃의 스케치");
+            const hasClue3 = gameState.clues.includes("고대 문자 해독"); 
+            const trueClueCount = [hasClue1, hasClue2, hasClue3].filter(c => c).length;
+            const hasFullTruth = trueClueCount >= 2; 
+
+            // 2. 로맨스 요소 확인 (최고 신뢰도 인물)
+            const trustScores = [
+                { id: 'A', score: gameState.trustA },
+                { id: 'B', score: gameState.trustB },
+                { id: 'C', score: gameState.trustC }
+            ].sort((a, b) => b.score - a.score); 
+
+            let primaryCharacter = trustScores[0].id; 
+            
+            // 신뢰도가 모두 0이거나 매우 낮으면 주인공 엔딩(N)으로 처리하거나, C로 강제 분기
+            if (trustScores[0].score < 5) {
+                primaryCharacter = 'C'; 
+            }
+
+            // 3. 엔딩 분기
+            let finalEndingId = "";
+
+            if (primaryCharacter === 'A') {
+                finalEndingId = hasFullTruth ? "ENDING_A_TRUE" : "ENDING_A_FALSE"; 
+            } else if (primaryCharacter === 'B') {
+                finalEndingId = hasFullTruth ? "ENDING_B_TRUE" : "ENDING_B_FALSE";
+            } else if (primaryCharacter === 'C') {
+                finalEndingId = hasFullTruth ? "ENDING_C_TRUE" : "ENDING_C_FALSE";
+            } else {
+                 finalEndingId = hasFullTruth ? "ENDING_C_TRUE" : "ENDING_C_FALSE";
+            }
+
+            // 4. 엔딩 화면 표시
+            const ending = endingData[finalEndingId];
+
+            gameContainerEl.innerHTML = `
+                <div id="ending-screen">
+                    <h2>${ending.title}</h2>
+                    <p>당신은 ${gameState.day}일차, ${gameState.timeText[gameState.time]}에 이 마을을 떠났습니다.</p>
+                    <hr>
+                    <p>${ending.text}</p>
+                    <button onclick="location.reload()">새로운 이야기 시작</button>
+                </div>
+            `;
+        }
+
+        // --- 게임 시작 ---
+        function startGame() {
+            // HTML 요소 초기화 (DOMContentLoaded 이후 실행)
+            storyTextEl = document.getElementById('story-text');
+            choiceListEl = document.getElementById('choice-list');
+            statusBoardEl = document.getElementById('status-board');
+            gameContainerEl = document.getElementById('game-container'); 
+            charNameEl = document.getElementById('character-name');
+            charPortraitEl = document.getElementById('character-portrait');
+            emotionIconEl = document.getElementById('emotion-icon');
+
+            updateStatusUI(); 
+            renderScene();
+        }
+
+        // DOMContentLoaded 이벤트 리스너를 사용하여 안정적으로 실행
+        document.addEventListener('DOMContentLoaded', startGame);
+    </script>
+    </body>
+</html>
